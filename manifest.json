@@ -1,7 +1,7 @@
 {
   "name": "Business English",
   "short_name": "BE Trainer",
-  "description": "Business-Englisch für Beratung und CRA: tägliche Session, Kunden-Simulator und Prüfung.",
+  "description": "Business-Englisch für Beratung und CRA: täglich Phrasen pauken, Deutsch denken und Englisch sagen.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

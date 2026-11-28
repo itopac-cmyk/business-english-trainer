@@ -1,6 +1,6 @@
 # Business English
 
-Tägliches Business-Englisch-Training für den Beratungsalltag (IT-Security, CRA und NIS2) – von B2 bis C1. Jeden Tag 10 Minuten: kurz, abwechslungsreich und mit klarem Fortschritt.
+Tägliches Business-Englisch-Training für den Beratungsalltag (IT-Security, CRA und NIS2) – von B2 bis C1. Der Kern: Phrasen pauken. Deutsch denken, Englisch sagen — in Blöcken lernen und mit Karteikarten abfragen.
 
 ## Auf dem iPhone nutzen
 
@@ -15,15 +15,22 @@ Die Adresse der veröffentlichten Version lautet:
 
 ## Inhalt
 
-**Heute**
-- Tages-Session (10 Min) in 4 Teilen: Warm-up, Fehler & Upgrade, Praxis-Fall, Hören & Bauen – passt sich deinen Schwächen und dem Niveau an
-- Wochenleiste, Lernserie mit Streak-Schutz, Tagesziel in XP
-- Lernpfad mit 8 Einheiten und 40 Lektionen (B2 Solid → B2+ Sharp → C1 Executive)
+**Heute — Phrasen pauken**
+- Tägliche Kernroutine (10 Min): fällige Karten wiederholen, einen neuen Block (12 Phrasen) auf Deutsch mit englischer Entsprechung und Aussprache durchgehen, dann abfragen
+- Karteikarten: Deutsch auf der Vorderseite, aufdecken, Gewusst oder Nicht gewusst — mit Leitner-Wiederholung (0 · 1 · 3 · 7 · 14 Tage)
+- Pauken-Serie, Wochenleiste, Tagesziel in XP
+- 316 neue Redewendungen in 6 Themen: Meetings, Projektmanagement, Cyber Security, Cyber Resilience / CRA, E-Mails, Kunde beraten
+- Zusätzlich freiwillig: Business-Workout, Lernpfad mit 8 Einheiten und 40 Lektionen (B2 Solid → B2+ Sharp → C1 Executive)
+
+**Lernen**
+- Blöcke durchgehen: erst die deutsche Formulierung, dann das Englische mit Audioklick und Beispielsatz
+- Danach „Block durchgearbeitet → Jetzt abfragen“
+- Auch die bestehenden Vokabelpakete (323 Begriffe) sind so nutzbar, Deutsch zuerst
 
 **Training**
+- Fällige Karteikarten und Richtung DE→EN oder EN→DE
 - 60-Sekunden-Blitz mit Multiplikator bis x4 und Rekord
 - Finde den Fehler (45 Sätze) und B1 → C1 Upgrade (37 Formulierungen)
-- Vokabel-Meister: 323 Begriffe in 12 Paketen (u. a. False Friends, Phrasal Verbs, Idioms, diplomatisch widersprechen, Risiko-Sprache) mit Wiederholung im Abstand
 - Grammatik-Labor: 10 Kapitel, 144 Übungen (inkl. Reported Speech und Modalverben)
 - Hör- & Nachsprech-Studio: britisches Audio in 1,0x und 0,85x, Transkript, Nachsprechen
 

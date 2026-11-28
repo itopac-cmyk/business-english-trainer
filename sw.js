@@ -1,5 +1,5 @@
-const SHELL = "be-trainer-shell-v5";
-const AUDIO = "be-trainer-audio-v2";
+const SHELL = "be-trainer-shell-v6";
+const AUDIO = "be-trainer-audio-v3";
 
 const PRECACHE = [
   "./",
@@ -13,6 +13,7 @@ const PRECACHE = [
   "./js/data-chats.js",
   "./js/data-drills.js",
   "./js/data-path.js",
+  "./js/data-say.js",
   "./js/storage.js",
   "./js/audio-manifest.js",
   "./js/audio.js",
