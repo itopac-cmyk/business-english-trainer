@@ -1,34 +1,48 @@
-/* Persistent progress. Existing v1–v4 fields are retained on upgrade. */
+/* Persistent progress. Existing v1–v5 fields are retained on upgrade. */
 const Store = (() => {
   const KEY = "be-trainer-v1";
+  const INTERVALS = [0, 0, 1, 3, 7, 14];
   const today = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
   const offset = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return today(d); };
   const base = () => ({
-    version: 5, settings: { sound: true, challenge: false, difficulty: "B2+", xpGoal: 80 },
+    version: 6, settings: { sound: true, challenge: false, difficulty: "B2+", xpGoal: 80, cardDir: "de-en" },
     streak: { current: 0, best: 0, lastDate: null }, xp: { total: 0, today: 0, date: today() },
     vocab: {}, grammar: {}, cases: {}, lessons: {}, mistakes: [], exams: [],
     history: {}, focus: {}, dailySession: {}, daily: { date: today(), count: 0 },
-    hearts: { left: 5, date: today() }, freeze: { available: 1, used: [] }, blitzBest: 0
+    hearts: { left: 5, date: today() }, freeze: { available: 1, used: [] }, blitzBest: 0,
+    blocks: {}, pauken: { date: today(), step: null, blockId: null, reviewTotal: 0, reviewDone: 0, studied: false, quizDone: false, done: false }
   });
   let state = base();
   let storageAvailable = true;
   try {
     const p = JSON.parse(localStorage.getItem(KEY) || "null");
     if (p && typeof p === "object") {
-      const b = base(); const legacy = (Number(p.version) || 1) < 5; state = { ...b, ...p, version: 5 };
-      ["settings", "streak", "xp", "hearts", "freeze", "daily"].forEach(k => state[k] = { ...b[k], ...(p[k] || {}) });
-      ["vocab", "grammar", "cases", "lessons", "history", "focus", "dailySession"].forEach(k => { if (!state[k] || typeof state[k] !== "object" || Array.isArray(state[k])) state[k] = {}; });
+      const b = base(); const prev = Number(p.version) || 1; const legacy5 = prev < 5; const legacy6 = prev < 6;
+      state = { ...b, ...p, version: 6 };
+      ["settings", "streak", "xp", "hearts", "freeze", "daily", "pauken"].forEach(k => state[k] = { ...b[k], ...(p[k] || {}) });
+      ["vocab", "grammar", "cases", "lessons", "history", "focus", "dailySession", "blocks"].forEach(k => { if (!state[k] || typeof state[k] !== "object" || Array.isArray(state[k])) state[k] = {}; });
       ["mistakes", "exams"].forEach(k => { if (!Array.isArray(state[k])) state[k] = []; });
-      if (legacy && (!state.settings.xpGoal || state.settings.xpGoal === 50)) state.settings.xpGoal = 80;
+      if (legacy5 && (!state.settings.xpGoal || state.settings.xpGoal === 50)) state.settings.xpGoal = 80;
       if (![50, 80, 120].includes(state.settings.xpGoal)) state.settings.xpGoal = 80;
+      if (!["de-en", "en-de"].includes(state.settings.cardDir)) state.settings.cardDir = "de-en";
+      if (legacy6) {
+        Object.keys(state.vocab).forEach((id) => {
+          const r = state.vocab[id];
+          if (r && (r.box === 0 || r.box == null) && (r.seen || r.wrong)) r.box = 1;
+        });
+      }
     }
   } catch (_) { /* Corrupt storage must never block the app. */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); storageAvailable = true; } catch (_) { storageAvailable = false; } };
+  function emptyPauken(t = today()) {
+    return { date: t, step: null, blockId: null, reviewTotal: 0, reviewDone: 0, studied: false, quizDone: false, done: false };
+  }
   function roll() {
     const t = today();
     if (state.xp.date !== t) state.xp = { total: state.xp.total || 0, today: 0, date: t };
     if (state.hearts.date !== t) state.hearts = { left: 5, date: t };
     if (state.daily.date !== t) state.daily = { date: t, count: 0 };
+    if (!state.pauken || state.pauken.date !== t) state.pauken = emptyPauken(t);
     const last = state.streak.lastDate;
     if (last && last < offset(t, -1)) {
       if (last === offset(t, -2) && state.freeze.available > 0 && state.streak.current > 0) {
@@ -63,8 +77,17 @@ const Store = (() => {
   }
   function vocabRecord(id, correct) {
     const r = state.vocab[id] || { box: 0, due: 0, seen: 0, correct: 0, wrong: 0 };
-    r.seen++; if (correct) { r.correct++; r.box = Math.min(5, (r.box || 0) + 1); } else { r.wrong++; r.box = 0; }
-    r.due = Date.now() + (correct ? [0, 1, 3, 7, 14, 30][r.box] * 86400000 : 600000);
+    r.seen++;
+    if (correct) {
+      r.correct++;
+      r.box = Math.min(5, Math.max(1, (r.box || 0) + 1));
+      const days = INTERVALS[r.box] || 0;
+      r.due = Date.parse(offset(today(), Math.max(1, days)) + "T00:00:00");
+    } else {
+      r.wrong++;
+      r.box = 1;
+      r.due = Date.now();
+    }
     state.vocab[id] = r; save();
   }
   function mistake(q) {
@@ -76,7 +99,13 @@ const Store = (() => {
   function lessonSave(id, pct) {
     const old = state.lessons[id] || {}; state.lessons[id] = { ...old, completed: true, best: Math.max(old.best || 0, pct), crowns: Math.max(old.crowns || 0, pct === 100 ? 3 : pct >= 80 ? 2 : 1), attempts: (old.attempts || 0) + 1, lastAt: Date.now() }; save();
   }
-  return { get, save, today, offset, roll, rankFor, RANKS, addXp, activity, vocabRecord, mistake, resolve, lessonSave,
+  function markBlock(id, patch) {
+    state.blocks[id] = { ...(state.blocks[id] || {}), ...patch, lastAt: Date.now() }; save();
+  }
+  function setPauken(patch) {
+    roll(); state.pauken = { ...state.pauken, ...patch, date: today() }; save(); return state.pauken;
+  }
+  return { get, save, today, offset, roll, rankFor, RANKS, addXp, activity, vocabRecord, cardRecord: vocabRecord, INTERVALS, mistake, resolve, lessonSave, markBlock, setPauken,
     available: () => storageAvailable,
     setSetting: (k, v) => { state.settings[k] = v; save(); },
     loseHeart: () => { state.hearts.left = Math.max(0, state.hearts.left - 1); save(); },

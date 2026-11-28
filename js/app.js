@@ -15,6 +15,7 @@
     training: '<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>',
     praxis: '<svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg>',
     progress: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    learn: '<svg viewBox="0 0 24 24"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H12v16H6.5A2.5 2.5 0 0 0 4 17.5v-12Z"/><path d="M20 5.5C20 4.7 19.3 4 18.5 4H12v16h5.5A2.5 2.5 0 0 0 20 17.5v-12Z"/><path d="M12 4v16"/></svg>',
     back: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
     close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
     speaker: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
@@ -26,7 +27,7 @@
   const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   const clip = (text, speaker) => !!(text && window.AudioEng && AudioEng.hasClip(text, speaker));
   function speakBtn(text, speaker, cls = "") {
-    if (!clip(text, speaker)) return "";
+    if (!text) return "";
     return `<button class="speak ${cls}" data-speak="${esc(text)}" data-speaker="${esc(speaker || "")}" aria-label="Anhören">${ICON.speaker}</button>`;
   }
   function weekDates() {
@@ -83,6 +84,7 @@
   /* ---------- shell ---------- */
   const TABS = [
     { id: "today", hash: "#/", label: "Heute", icon: ICON.today },
+    { id: "learn", hash: "#/learn", label: "Lernen", icon: ICON.learn },
     { id: "training", hash: "#/training", label: "Training", icon: ICON.training },
     { id: "praxis", hash: "#/praxis", label: "Praxis", icon: ICON.praxis },
     { id: "progress", hash: "#/progress", label: "Fortschritt", icon: ICON.progress }
@@ -99,12 +101,19 @@
     return null;
   }
   function viewToday() {
-    const s = S(), ss = sessionState(), items = 12;
-    const progress = ss.done ? 1 : ss.answered / items;
+    const s = S(), ss = sessionState(), pk = Engine.todayPauken(), p = s.pauken;
     const goal = s.settings.xpGoal || 80, d = new Date();
-    const cta = ss.done ? "Extra-Runde starten" : ss.answered ? "Weitermachen · noch " + Math.max(1, Math.round((items - ss.answered) * 0.9)) + " Min" : "Heute starten · 10 Min";
     const rank = Store.rankFor();
     const next = firstOpenLesson();
+    const block = (p.blockId && Engine.block(p.blockId)) || pk.block;
+    const dueN = pk.dueCount;
+    const phases = paukenPhases();
+    const prog = p.done || p.quizDone ? 1 : phases.filter((x) => x.ok).length / Math.max(1, phases.length);
+    const cta = p.done ? "Noch einen Block lernen" : (p.step && p.step !== "review") || p.studied ? "Weitermachen" : "Heute pauken · 10 Min";
+    const dueLeft = dueN && !["study", "quiz", "done"].includes(p.step) && !p.studied;
+    const muted = p.done
+      ? "Deine Pauken-Serie läuft. Morgen kommt der nächste Block."
+      : `${esc(block.deckName)} · ${esc(block.title)} · ${block.words.length} neue Phrasen${dueLeft ? " + " + dueN + " fällige Karten" : ""}`;
     const unitHtml = PATH_UNITS.map((u, ui) => {
       const done = u.lessons.filter((l) => s.lessons[l.id] && s.lessons[l.id].completed).length;
       const offsets = [0, 54, 78, 54, 0];
@@ -128,16 +137,27 @@
       ${top(`${WEEKDAYS[d.getDay()]}, ${d.getDate()}. ${MONTHS[d.getMonth()]}`, `${greeting()}, Isa`, `<span class="chip flame">🔥 ${s.streak.current}</span><span class="chip xp">⚡ ${s.xp.total}</span>`)}
       <section class="hero card">
         <div class="hero-row">
-          ${ring(progress, 96, 10, ss.done ? "var(--success)" : "var(--primary)", ss.done ? '<b class="ring-check">✓</b>' : `<b>${Math.round(progress * 100)}%</b><small>heute</small>`)}
-          <div class="hero-txt"><p class="eyebrow accent">Tages-Session · 10 Min</p><h2>${ss.done ? "Heute geschafft!" : "Dein Business-Workout"}</h2>
-          <p class="muted">${ss.done ? "Stark. Morgen geht's weiter – deine Serie läuft." : "12 Übungen in 4 Teilen – auf deine Schwächen zugeschnitten."}</p></div>
+          ${ring(prog, 96, 10, p.done ? "var(--success)" : "var(--primary)", p.done ? '<b class="ring-check">✓</b>' : `<b>${Math.round(prog * 100)}%</b><small>heute</small>`)}
+          <div class="hero-txt"><p class="eyebrow accent">Phrasen pauken · 10 Min</p><h2>${p.done ? "Heute geschafft!" : "Deutsch denken, Englisch sagen"}</h2>
+          <p class="muted">${muted}</p></div>
         </div>
-        <div class="phase-row">${["Warm-up", "Fehler", "Praxis", "Hören"].map((p, i) => `<span class="${ss.done || ss.answered >= (i + 1) * 3 ? "ok" : ss.answered >= i * 3 ? "now" : ""}">${p}</span>`).join("")}</div>
+        <div class="phase-row">${phases.map((x, i) => `<span class="${x.ok ? "ok" : (!phases[i - 1] || phases[i - 1].ok) && !p.done ? "now" : ""}">${x.label}</span>`).join("")}</div>
         ${streakStrip()}
+        <div class="pauken-meta">
+          <div><b>${dueN}</b><small>Fällig heute</small></div>
+          <div><b>${block.words.length}</b><small>Neuer Block</small></div>
+          <div><b>${s.streak.current}</b><small>Pauken-Serie</small></div>
+        </div>
         <div class="goal"><div class="goal-top"><span>Tagesziel</span><b>${Math.min(s.xp.today, goal)} / ${goal} XP</b></div>${bar(pct(s.xp.today, goal), "amber")}</div>
-        <button class="btn primary big" data-act="session">${cta}</button>
+        <button class="btn primary big" data-act="pauken">${cta}</button>
       </section>
       <div class="rankline card slim"><span class="rank-emoji">${rank.emoji}</span><div class="grow"><b>${rank.title}</b><small>${rank.next ? `${rank.next.min - s.xp.total} XP bis ${rank.next.title}` : "Höchster Rang erreicht"}</small>${bar(rank.next ? pct(s.xp.total - rank.min, rank.next.min - rank.min) : 100, "mini amber")}</div></div>
+      <div class="section-title"><h2>Weitere Übungen</h2><span>Freiwillig</span></div>
+      <div class="opt-row">
+        <button class="row-card" data-act="session"><span class="row-ic">💪</span><div class="grow"><b>${ss.done ? "Extra-Workout" : "Business-Workout"}</b><small>${ss.done ? "Schon erledigt — freiwillige Runde" : "Fehler, Upgrade, Chat und Hören · 10 Min"}</small></div>${ICON.chevron}</button>
+        <a class="row-card" href="#/learn"><span class="row-ic">📘</span><div class="grow"><b>Alle Blöcke & Decks</b><small>${Engine.say.length} Redewendungen plus Vokabeln, in Blöcken lernen</small></div>${ICON.chevron}</a>
+        <a class="row-card" href="#/training"><span class="row-ic">⚡</span><div class="grow"><b>Training & Blitz</b><small>Fehler finden, Upgrade, Grammatik, Hör-Studio</small></div>${ICON.chevron}</a>
+      </div>
       <div class="section-title"><h2>Lernpfad</h2><span>B2 → C1 · 40 Lektionen</span></div>
       ${unitHtml}`);
     const cur = $(".node.current");
@@ -421,12 +441,14 @@
     const tiles = [
       { href: "#/mode/error", emoji: "🔎", title: "Finde den Fehler", sub: "Echte Mails & Meetings", meta: ERROR_ITEMS.length + " Fälle", color: "#EF4444" },
       { href: "#/mode/upgrade", emoji: "💎", title: "Klingt nach Profi", sub: "B1 → C1 Upgrade", meta: UPGRADE_ITEMS.length + " Sätze", color: "#8B5CF6" },
-      { href: "#/vocab", emoji: "🗂️", title: "Vokabel-Meister", sub: "Karteikarten & Quiz", meta: Engine.vocab.length + " Wendungen", color: "#4F46E5" },
+      { href: "#/learn", emoji: "🗂️", title: "Karteikarten", sub: "Blöcke lernen & abfragen", meta: Engine.cards.length + " Karten", color: "#4F46E5" },
       { href: "#/grammar", emoji: "🧪", title: "Grammatik-Labor", sub: "If, Inversion, Modals", meta: Engine.grammar.length + " Labore", color: "#10B981" },
       { href: "#/listen", emoji: "🎧", title: "Hör-Studio", sub: "Hören & Nachsprechen", meta: listenPool().length + " Clips", color: "#0EA5E9" },
       { href: "#/boost", emoji: "🎯", title: "Schwachstellen-Boost", sub: "Deine Fehler gezielt", meta: s.mistakes.length + " offen", color: "#F59E0B" }
     ];
+    const due = Engine.dueCards().length;
     shell("training", `${top("Training", "Gezielt besser werden", `<span class="chip xp">⚡ ${s.xp.today} heute</span>`)}
+      <div class="card due-card"><div class="grow"><b>Fällig heute: ${due} Karten</b><small>Deutsch auf der Vorderseite, dann Gewusst oder Nicht gewusst</small></div><a class="btn primary" href="#/cards/due">${due ? "Abfragen" : "Lernen"}</a></div>
       <a class="blitz-hero" href="#/blitz"><div class="grow"><span class="eyebrow light">60s Blitz-Challenge</span><h2>Wie schnell bist du?</h2><p>Collocations, False Friends & Phrasal Verbs – Combo bis x4</p><span class="btn white">Blitz starten</span></div><div class="blitz-score"><small>Highscore</small><b>${s.blitzBest || 0}</b></div></a>
       <div class="tiles">${tiles.map((t) => `<a class="tile" href="${t.href}" style="--c:${t.color}"><span class="tile-ic">${t.emoji}</span><b>${t.title}</b><small>${t.sub}</small><em>${t.meta}</em></a>`).join("")}</div>`);
   }
@@ -505,42 +527,201 @@
     q();
   }
 
-  /* ---------- Vocab ---------- */
-  const mastered = (d) => d.words.filter((w) => (S().vocab[w.id] || {}).box >= 3).length;
-  function viewVocab() {
-    const due = Engine.vocab.filter((w) => S().vocab[w.id] && S().vocab[w.id].due <= Date.now()).length;
-    shell("training", `<div class="card due-card"><div class="grow"><b>${due} Karten fällig</b><small>Wiederholung nach 1 · 3 · 7 · 14 · 30 Tagen</small></div><a class="btn primary" href="#/cards/due">${due ? "Wiederholen" : "Neue lernen"}</a></div>
-      <div class="list">${Engine.decks.map((d) => `<a class="row-card" href="#/vocab/${d.id}"><span class="row-ic" style="background:${d.color || "#4F46E5"}1f">${d.emoji}</span><div class="grow"><b>${esc(d.titleDe)}</b><small>${d.words.length} Wendungen · ${mastered(d)} gemeistert</small>${bar(pct(mastered(d), d.words.length), "mini green")}</div>${ICON.chevron}</a>`).join("")}</div>`, { back: "#/training", title: "Vokabel-Meister" });
+  /* ---------- Pauken, Lernen, Karteikarten ---------- */
+  function paukenPhases() {
+    const s = S(), p = s.pauken, dueN = Engine.todayPauken().dueCount;
+    const reviewDone = !dueN || p.done || p.studied || p.quizDone || p.step === "study" || p.step === "quiz";
+    const studyDone = p.studied || p.step === "quiz" || p.done || p.quizDone;
+    const quizDone = p.done || p.quizDone;
+    const items = [];
+    if (dueN) items.push({ label: "Wiederholen", ok: reviewDone });
+    items.push({ label: "Lernen", ok: studyDone }, { label: "Abfragen", ok: quizDone });
+    return items;
   }
-  function viewDeck(id) {
-    const d = Engine.decks.find((x) => x.id === id); if (!d) { location.hash = "#/vocab"; return; }
-    shell("training", `<div class="deck-hero card"><span class="deck-emoji">${d.emoji}</span><h2>${esc(d.titleDe)}</h2><p class="muted">${esc(d.blurb || "")}</p>
-      <div class="btn-row"><a class="btn primary" href="#/cards/${d.id}">Karteikarten</a><button class="btn secondary" data-act="quiz" data-deck="${d.id}">Quiz · 10</button></div></div>
-      <div class="list words">${d.words.map((w) => `<div class="word"><div class="grow"><b>${esc(w.term)}</b><span>${esc(w.de)}</span><small>${esc(w.example)}</small></div>${speakBtn(w.term) || speakBtn(w.example)}</div>`).join("")}</div>`, { back: "#/vocab", title: d.titleDe });
-  }
-  function viewCards(id) {
-    const s = S();
-    const deck = Engine.decks.find((d) => d.id === id);
-    let words = id === "due" ? Engine.vocab.filter((w) => s.vocab[w.id] && s.vocab[w.id].due <= Date.now()) : deck ? deck.words.map((w) => Engine.V[w.id]) : [];
-    if (id === "due" && !words.length) words = Engine.vocab.filter((w) => !s.vocab[w.id]).slice(0, 15);
-    words = words.slice().sort((a, b) => ((s.vocab[a.id] || {}).due || 0) - ((s.vocab[b.id] || {}).due || 0)).slice(0, 15);
-    let i = 0, known = 0;
-    const back = deck ? "#/vocab/" + id : "#/vocab";
-    function card() {
-      const w = words[i];
-      if (!w) {
-        confetti(); Sfx.complete(); Store.addXp(known * 2);
-        return shell("training", `<div class="done-screen inline"><div class="done-emoji">🗂️</div><h1>Stapel geschafft!</h1><p class="muted">${known} von ${words.length} gewusst · +${known * 2} XP</p><a class="btn primary big" href="${back}">Weiter</a></div>`, { back, title: "Karteikarten" });
-      }
-      shell("training", `<p class="counter">${i + 1} / ${words.length}</p>${bar(pct(i, words.length))}
-        <div class="flash" data-flip><div class="flash-front"><small>${esc(w.deckName)}</small><h2>${esc(w.term)}</h2>${speakBtn(w.term) || speakBtn(w.example)}<p class="muted tapnote">Tippe zum Aufdecken</p></div>
-        <div class="flash-back hidden"><h3>${esc(w.de)}</h3><p class="ex">„${esc(w.example)}“ ${speakBtn(w.example)}</p>${w.hint ? `<p class="note">💡 ${esc(w.hint)}</p>` : ""}</div></div>
-        <div class="btn-row hidden" data-rate><button class="btn danger" data-k="0">Nochmal</button><button class="btn success" data-k="1">Gewusst</button></div>`, { back, title: "Karteikarten" });
-      $("[data-flip]").onclick = (e) => { if (e.target.closest(".speak")) return; $(".flash-back").classList.remove("hidden"); $(".tapnote").classList.add("hidden"); $("[data-rate]").classList.remove("hidden"); };
-      $$("[data-k]").forEach((b) => (b.onclick = () => { const ok = b.dataset.k === "1"; Store.vocabRecord(w.id, ok); Store.activity(ok, null, 8); if (ok) { known++; Sfx.correct(); } else Sfx.wrong(); i++; card(); }));
+  function startPauken() {
+    const pk = Engine.todayPauken();
+    let p = S().pauken;
+    if (p.done) { location.hash = "#/learn"; return; }
+    if (!p.blockId && pk.block) {
+      const due = pk.due.slice(0, 12);
+      p = Store.setPauken({ blockId: pk.block.id, reviewTotal: due.length, step: due.length ? "review" : "study" });
     }
-    card();
+    p = S().pauken;
+    if (p.step === "review") {
+      const left = Engine.dueCards().slice(0, 12);
+      if (!left.length) { Store.setPauken({ step: "study" }); location.hash = "#/study/" + p.blockId + "/pauken"; return; }
+      location.hash = "#/cards/due/pauken";
+      return;
+    }
+    if (p.step === "quiz") { location.hash = "#/cards/" + p.blockId + "/pauken"; return; }
+    location.hash = "#/study/" + p.blockId + "/pauken";
   }
+
+  function viewLearn() {
+    const due = Engine.dueCards().length;
+    const sayProg = Engine.progressOf(Engine.say);
+    const deckCard = (d) => {
+      const words = d.kind === "say" ? Engine.say.filter((w) => w.deck === d.id) : d.words;
+      const pr = Engine.progressOf(words);
+      return `<a class="row-card" href="#/learn/${d.id}"><span class="row-ic" style="background:${d.color || "#4F46E5"}1f">${d.emoji}</span><div class="grow"><b>${esc(d.titleDe)}</b><small>${words.length} Phrasen</small><div class="pills"><span class="pill neu">${pr.neu} neu</span><span class="pill learn">${pr.lernend} lernend</span><span class="pill safe">${pr.sicher} sicher</span></div>${bar(pct(pr.sicher, pr.total), "mini green")}</div>${ICON.chevron}</a>`;
+    };
+    shell("learn", `
+      ${top("Lernen", "Was ich sagen will", "")}
+      <p class="muted">Erst die deutsche Formulierung, dann das Englische mit Aussprache. In Blöcken durchgehen, danach abfragen.</p>
+      <div class="card due-card"><div class="grow"><b>Fällig heute: ${due} Karten</b><small>Karteikarten mit Gewusst / Nicht gewusst · Leitner 0 · 1 · 3 · 7 · 14 Tage</small></div><a class="btn primary" href="#/cards/due">${due ? "Abfragen" : "Entdecken"}</a></div>
+      <div class="section-title"><h2>Was ich sagen will</h2><span>${sayProg.total} Phrasen</span></div>
+      <div class="list">${Engine.sayDecks.map(deckCard).join("")}</div>
+      <div class="section-title"><h2>Wörter & Wendungen</h2><span>${Engine.vocab.length}</span></div>
+      <div class="list">${Engine.decks.map(deckCard).join("")}</div>`);
+  }
+  function viewLearnDeck(id) {
+    const d = Engine.allDecks().find((x) => x.id === id);
+    if (!d) { location.hash = "#/learn"; return; }
+    const blocks = Engine.blocksOf(d);
+    const words = blocks.flatMap((b) => b.words);
+    const pr = Engine.progressOf(words);
+    shell("learn", `<div class="deck-hero card"><span class="deck-emoji">${d.emoji}</span><h2>${esc(d.titleDe)}</h2><p class="muted">${esc(d.blurb || "")}</p>
+      <div class="pills"><span class="pill neu">${pr.neu} neu</span><span class="pill learn">${pr.lernend} lernend</span><span class="pill safe">${pr.sicher} sicher</span></div>
+      ${bar(pct(pr.sicher + pr.lernend, pr.total), "green")}</div>
+      <div class="list">${blocks.map((b) => {
+        const bp = Engine.progressOf(b.words);
+        const rec = S().blocks[b.id] || {};
+        return `<a class="row-card" href="#/study/${b.id}"><span class="row-ic" style="background:${(d.color || "#4F46E5")}1f">${rec.quizzed ? "✓" : b.index}</span><div class="grow"><b>${esc(b.title)}</b><small>${b.words.length} Phrasen${rec.quizzed ? " · abgefragt" : rec.studied ? " · gelesen" : ""}</small><div class="pills"><span class="pill neu">${bp.neu} neu</span><span class="pill learn">${bp.lernend} lernend</span><span class="pill safe">${bp.sicher} sicher</span></div></div>${ICON.chevron}</a>`;
+      }).join("")}</div>
+      <a class="btn secondary big" href="#/cards/${blocks[0] ? blocks[0].deckId : id}">Alle fälligen Karten abfragen</a>`, { back: "#/learn", title: d.titleDe });
+  }
+  function viewStudy(id, pauken) {
+    const b = Engine.block(id);
+    if (!b) { location.hash = "#/learn"; return; }
+    const back = pauken ? "#/" : "#/learn/" + b.deckId;
+    const cta = pauken ? "Block durchgearbeitet → Jetzt abfragen" : "Block durchgearbeitet → Jetzt abfragen";
+    shell(pauken ? "today" : "learn", `
+      <p class="muted">${esc(b.deckName)} · ${esc(b.title)} von ${b.total} · ${b.words.length} Phrasen. Erst lesen und anhören, dann abfragen.</p>
+      <div class="list">${b.words.map((w) => `<article class="say-row">
+        ${w.topic ? `<span class="topic">${esc(w.topic)}</span>` : ""}
+        <p class="de">${esc(w.de)}</p>
+        <div class="en-line"><p class="en">${esc(w.term)}</p>${speakBtn(w.term)}</div>
+        ${w.example && w.example !== w.term ? `<p class="ex"><span>„${esc(w.example)}“</span>${speakBtn(w.example)}</p>` : ""}
+        ${w.hint ? `<p class="hint">💡 ${esc(w.hint)}</p>` : ""}
+      </article>`).join("")}</div>
+      <div class="study-cta"><button class="btn primary big" data-act="studied" data-block="${esc(b.id)}" data-pauken="${pauken ? "1" : ""}">${cta}</button></div>`, { back, title: b.title });
+  }
+  function finishStudy(blockId, pauken) {
+    Store.markBlock(blockId, { studied: true });
+    if (pauken) Store.setPauken({ step: "quiz", studied: true, blockId });
+    location.hash = pauken ? "#/cards/" + blockId + "/pauken" : "#/cards/" + blockId;
+  }
+
+  function viewCards(id, pauken) {
+    const s = S();
+    const dirNow = () => S().settings.cardDir || "de-en";
+    let words = [], title = "Karteikarten", back = "#/learn";
+    const blk = id && id !== "due" ? Engine.block(id) : null;
+    const deck = id && !blk ? Engine.allDecks().find((d) => d.id === id) : null;
+    if (id === "due") {
+      words = Engine.dueCards().slice(0, 12);
+      title = "Fällige Karten";
+      back = pauken ? "#/" : "#/learn";
+      if (pauken && !words.length) { Store.setPauken({ step: "study" }); location.hash = "#/study/" + (s.pauken.blockId || Engine.todayPauken().block.id) + "/pauken"; return; }
+      if (!words.length) words = Engine.say.filter((w) => !s.vocab[w.id]).slice(0, 12);
+    } else if (blk) {
+      words = blk.words;
+      title = blk.deckName + " · " + blk.title;
+      back = pauken ? "#/study/" + id + "/pauken" : "#/learn/" + blk.deckId;
+    } else if (deck) {
+      const rec = s.vocab;
+      const pool = (deck.kind === "say" ? Engine.say : Engine.vocab).filter((w) => w.deck === id);
+      words = pool.filter((w) => rec[w.id] && rec[w.id].due <= Date.now());
+      if (!words.length) words = pool.filter((w) => !rec[w.id]).slice(0, 15);
+      if (!words.length) words = pool.slice(0, 15);
+      title = deck.titleDe;
+      back = "#/learn/" + id;
+    }
+    if (!words.length) { toast("Keine Karten in diesem Stapel."); location.hash = back; return; }
+
+    let queue = words.slice();
+    let known = 0;
+    const tab = pauken ? "today" : "learn";
+
+    function doneScreen() {
+      const isDailyQuiz = pauken && id !== "due";
+      const bonus = isDailyQuiz ? 15 : 0;
+      const xp = Store.addXp(known * 3 + bonus);
+      if (isDailyQuiz) {
+        Store.markBlock(id, { studied: true, quizzed: true, known, total: words.length });
+        Store.setPauken({ step: "done", quizDone: true, done: true, studied: true });
+      }
+      confetti(); Sfx.complete();
+      const heading = isDailyQuiz ? "Heute geschafft!" : "Stapel geschafft!";
+      const sub = isDailyQuiz
+        ? `${known} von ${words.length} gewusst · +${xp} XP · Deine Pauken-Serie: ${S().streak.current} ${S().streak.current === 1 ? "Tag" : "Tage"}`
+        : `${known} von ${words.length} gewusst · +${xp} XP`;
+      shell(tab, `<div class="done-screen inline"><div class="done-emoji">${isDailyQuiz ? "🔥" : "🗂️"}</div><h1>${heading}</h1><p class="muted">${sub}</p>
+        ${isDailyQuiz ? '<a class="btn primary big" href="#/">Zurück zu Heute</a><a class="btn secondary big" href="#/learn">Noch einen Block lernen</a>' : `<a class="btn primary big" href="${back}">Weiter</a>`}</div>`, { back: isDailyQuiz ? "#/" : back, title });
+    }
+
+    function show() {
+      if (!queue.length) {
+        if (pauken && id === "due") {
+          Store.setPauken({ step: "study", reviewDone: words.length });
+          location.hash = "#/study/" + (S().pauken.blockId || Engine.todayPauken().block.id) + "/pauken";
+          return;
+        }
+        return doneScreen();
+      }
+      const w = queue[0];
+      const deEn = dirNow() === "de-en";
+      const front = deEn ? w.de : w.term;
+      const backTxt = deEn ? w.term : w.de;
+      const cls = front.length > 110 ? "xlong" : front.length > 70 ? "long" : "";
+      const bcls = backTxt.length > 110 ? "xlong" : backTxt.length > 70 ? "long" : "";
+      const topic = w.topic || w.deckName || "";
+      shell(tab, `<div class="counter-line"><span>Noch ${queue.length}</span><span>${known} gewusst</span></div>
+        ${bar(pct(known, words.length))}
+        <div class="card-tools"><small class="muted">${esc(topic)}</small>
+          <div class="seg">${["de-en", "en-de"].map((d) => `<button class="${dirNow() === d ? "on" : ""}" data-dir="${d}">${d === "de-en" ? "DE→EN" : "EN→DE"}</button>`).join("")}</div></div>
+        <div class="flip-scene" data-flip>
+          <div class="flip-card" id="flip">
+            <div class="flip-face flip-front">
+              <small>${deEn ? "Was ich sagen will" : "Englisch"}</small>
+              <h2 class="${cls}">${esc(front)}</h2>
+              ${!deEn ? speakBtn(w.term) : ""}
+              <p class="muted tapnote">Tippe zum Aufdecken</p>
+            </div>
+            <div class="flip-face flip-back">
+              <small>${deEn ? "Englisch" : "Deutsch"}</small>
+              <h2 class="${bcls}">${esc(backTxt)}</h2>
+              ${deEn ? speakBtn(w.term) : ""}
+              ${w.example && w.example !== w.term ? `<p class="ex"><span>„${esc(w.example)}“</span>${speakBtn(w.example)}</p>` : (w.example ? `<p class="ex"><span>„${esc(w.example)}“</span>${speakBtn(w.example)}</p>` : "")}
+              ${w.hint ? `<p class="note">💡 ${esc(w.hint)}</p>` : ""}
+            </div>
+          </div>
+        </div>
+        <div class="btn-row rate-row hidden" data-rate>
+          <button class="btn danger" data-k="0">Nicht gewusst</button>
+          <button class="btn success" data-k="1">Gewusst</button>
+        </div>`, { back, title });
+      const flipEl = $("#flip");
+      const open = () => {
+        if (flipEl.classList.contains("flipped")) return;
+        flipEl.classList.add("flipped");
+        $("[data-rate]").classList.remove("hidden");
+        if (deEn && w.term) setTimeout(() => AudioEng.speak(w.term), 280);
+      };
+      $("[data-flip]").onclick = (e) => { if (e.target.closest(".speak, [data-rate], [data-dir]")) return; open(); };
+      $$("[data-k]").forEach((btn) => (btn.onclick = () => {
+        const ok = btn.dataset.k === "1";
+        Store.vocabRecord(w.id, ok);
+        Store.activity(ok, "phrases", 8);
+        if (ok) { known++; Sfx.correct(); queue.shift(); }
+        else { Sfx.wrong(); queue.push(queue.shift()); }
+        show();
+      }));
+      $$("[data-dir]").forEach((btn) => (btn.onclick = (e) => { e.stopPropagation(); Store.setSetting("cardDir", btn.dataset.dir); show(); }));
+    }
+    show();
+  }
+
 
   /* ---------- Grammar ---------- */
   function viewGrammar() {
@@ -732,6 +913,7 @@
         <div class="set"><div class="grow"><b>Fokus-Modus</b><small>5 Herzen pro Tag – Fehler kosten ein Herz</small></div><button class="toggle ${set.challenge ? "on" : ""}" data-set="challenge" aria-label="Fokus-Modus"></button></div>
         <div class="set"><div class="grow"><b>Schwierigkeit</b><small>Steuert die Tages-Session</small></div><div class="seg">${["B2", "B2+", "C1"].map((l) => `<button class="${(set.difficulty || "B2+") === l ? "on" : ""}" data-level="${l}">${l}</button>`).join("")}</div></div>
         <div class="set"><div class="grow"><b>Tagesziel</b><small>XP pro Tag</small></div><div class="seg">${[50, 80, 120].map((g) => `<button class="${(set.xpGoal || 80) === g ? "on" : ""}" data-goal="${g}">${g}</button>`).join("")}</div></div>
+        <div class="set"><div class="grow"><b>Karteikarten</b><small>Standard-Richtung der Abfrage</small></div><div class="seg">${[["de-en", "DE→EN"], ["en-de", "EN→DE"]].map(([v, l]) => `<button class="${(set.cardDir || "de-en") === v ? "on" : ""}" data-dirset="${v}">${l}</button>`).join("")}</div></div>
         <button class="linkbtn danger" data-reset>Fortschritt zurücksetzen</button>
       </div>`);
   }
@@ -741,14 +923,17 @@
     if (player) return;
     AudioEng.stop();
     const h = location.hash || "#/";
-    const [, a, b] = h.split("/");
+    const [, a, b, c] = h.split("/");
     if (!a) return viewToday();
+    if (a === "learn") return b ? viewLearnDeck(b) : viewLearn();
+    if (a === "study") return viewStudy(b, c === "pauken");
+    if (a === "pauken") return startPauken();
     if (a === "training") return viewTraining();
     if (a === "praxis") return viewPraxis();
     if (a === "progress") return viewProgress();
     if (a === "blitz") return viewBlitz();
-    if (a === "vocab") return b ? viewDeck(b) : viewVocab();
-    if (a === "cards") return viewCards(b);
+    if (a === "vocab") { location.hash = b ? "#/learn/" + b : "#/learn"; return; }
+    if (a === "cards") return viewCards(b, c === "pauken");
     if (a === "grammar") return b ? viewGrammarChapter(b) : viewGrammar();
     if (a === "listen") return viewListen();
     if (a === "chat") return viewChat(b);
@@ -773,6 +958,8 @@
     if (act) {
       const k = act.dataset.act;
       if (k === "session") return startSession();
+      if (k === "pauken") return startPauken();
+      if (k === "studied") return finishStudy(act.dataset.block, act.dataset.pauken === "1");
       if (k === "blitz-go") return runBlitz();
       if (k === "quiz") { const d = Engine.decks.find((x) => x.id === act.dataset.deck); return play({ title: "Quiz", items: Engine.shuffle(d.words).slice(0, 10).map((w, i) => Engine.resolve((i % 2 ? "vr:" : "v:") + w.id)), mode: "drill" }); }
       if (k === "gdrill") return runGrammar(act.dataset.g);
@@ -782,6 +969,7 @@
     if (set) { const k = set.dataset.set; const cur = k === "sound" ? S().settings.sound !== false : !!S().settings[k]; Store.setSetting(k, !cur); if (k === "challenge" && !cur) Store.refillHearts(); return viewProgress(); }
     const lv = e.target.closest("[data-level]"); if (lv) { Store.setSetting("difficulty", lv.dataset.level); toast("Schwierigkeit: " + lv.dataset.level); return viewProgress(); }
     const gl = e.target.closest("[data-goal]"); if (gl) { Store.setSetting("xpGoal", Number(gl.dataset.goal)); return viewProgress(); }
+    const ds = e.target.closest("[data-dirset]"); if (ds) { Store.setSetting("cardDir", ds.dataset.dirset); toast(ds.dataset.dirset === "de-en" ? "Abfrage: Deutsch → Englisch" : "Abfrage: Englisch → Deutsch"); return viewProgress(); }
     if (e.target.closest("[data-reset]")) { if (confirm("Wirklich den gesamten Fortschritt löschen?")) { localStorage.removeItem("be-trainer-v1"); location.hash = "#/"; location.reload(); } }
   });
   window.addEventListener("hashchange", route);

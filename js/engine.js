@@ -1,7 +1,10 @@
 /* Exercise resolution and session curation. No DOM dependencies. */
 const Engine = (() => {
   const decks = [...CONTENT.packs, ...EXTRA_DECKS];
-  const vocab = decks.flatMap(d => d.words.map(w => ({ ...w, deck: d.id, deckName: d.titleDe, level: d.level || "B2" })));
+  const sayDecks = typeof SAY_DECKS !== "undefined" ? SAY_DECKS : [];
+  const vocab = decks.flatMap(d => d.words.map(w => ({ ...w, deck: d.id, deckName: d.titleDe, level: d.level || "B2", kind: "vocab" })));
+  const say = sayDecks.flatMap(d => d.words.map(w => ({ ...w, deck: d.id, deckName: d.titleDe, level: d.level || "B2+", kind: "say" })));
+  const cards = [...say, ...vocab];
   const grammar = [...CONTENT.grammar, ...GRAMMAR_EXTRA];
   const V = Object.fromEntries(vocab.map(w => [w.id, w]));
   const E = Object.fromEntries(ERROR_ITEMS.map(e => [e.id, e]));
@@ -88,5 +91,41 @@ const Engine = (() => {
     ];
     return shuffle(refs).map(resolve);
   }
-  return { decks, vocab, grammar, V, E, U, C, G, FOCUS, shuffle, resolve, daily, boost, exam };
+  function blocksOf(deck) {
+    const size = deck.kind === "say" ? 12 : 15;
+    const words = (deck.kind === "say" ? say : vocab).filter(w => w.deck === deck.id);
+    const out = [];
+    for (let i = 0; i < words.length; i += size) {
+      const n = out.length + 1;
+      out.push({ id: deck.id + "-b" + n, deckId: deck.id, deckName: deck.titleDe, emoji: deck.emoji, color: deck.color, title: "Block " + n, index: n, total: Math.ceil(words.length / size), words: words.slice(i, i + size), kind: deck.kind || "vocab" });
+    }
+    return out;
+  }
+  const allDecks = () => [...sayDecks, ...decks];
+  function allBlocks() { return allDecks().flatMap(blocksOf); }
+  function block(id) { return allBlocks().find(b => b.id === id) || null; }
+  const cardById = (id) => cards.find(w => w.id === id) || V[id] || null;
+  function dueCards() {
+    const now = Date.now(), rec = Store.get().vocab;
+    return cards.filter(w => rec[w.id] && rec[w.id].due <= now).sort((a, b) => rec[a.id].due - rec[b.id].due);
+  }
+  function progressOf(list) {
+    const rec = Store.get().vocab;
+    const r = { neu: 0, lernend: 0, sicher: 0, total: list.length };
+    list.forEach(w => {
+      const x = rec[w.id];
+      if (!x || !x.seen) r.neu++;
+      else if ((x.box || 0) >= 4) r.sicher++;
+      else r.lernend++;
+    });
+    return r;
+  }
+  function todayPauken() {
+    const studied = Store.get().blocks || {};
+    const blocks = sayDecks.flatMap(blocksOf);
+    const next = blocks.find(b => !studied[b.id] || !studied[b.id].quizzed) || blocks[DAY() % Math.max(1, blocks.length)];
+    const due = dueCards();
+    return { block: next, due, dueCount: due.length };
+  }
+  return { decks, sayDecks, vocab, say, cards, allDecks, grammar, V, E, U, C, G, FOCUS, shuffle, resolve, daily, boost, exam, blocksOf, allBlocks, block, cardById, dueCards, progressOf, todayPauken };
 })();
